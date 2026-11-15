@@ -50,7 +50,14 @@ class Package {
             console.warn(`No patch candidates found for ${this.packageName}@${this.packageVersion.toString()}`)
             return
         }
-        this.closestCandidate = this.patchCandidates[0]
+        
+        // ⚠️ CRITICAL VALIDATION: Ensure closest candidate is strictly greater than current version
+        // The semver.lt() filter in dedupeAndSortVersions should guarantee this, but we add explicit check
+        let candidateIsGreater = semver.gt(this.closestCandidate.toString(), this.packageVersion.toString())
+        if (!candidateIsGreater) {
+            throw new Error(`BACKWARDS COMPATIBILITY VIOLATION: Cannot downgrade ${this.shortPackageName} from ${this.packageVersion.toString()} to ${this.closestCandidate.toString()}`)
+        }
+
         this.closestCandidateDiff = semver.diff(this.packageVersion, this.closestCandidate)!
     }
 
@@ -64,11 +71,18 @@ class Package {
         }
 
         let dedupedCandidates = new Array(...patchSet).sort()
+        
+        // ⚠️ CRITICAL: Only keep versions STRICTLY GREATER than current version
+        // This filter ensures we NEVER select a downgrade - only upgrades that fix vulnerabilities
+        // semver.lt(matchVersion, v) is true when matchVersion < v (v is larger)
         let diffedCandidates = dedupedCandidates.filter((v) => {
             return semver.lt(matchVersion, v)
         }).sort((a, b) => {
             return semver.compare(a, b)
         })
+
+        // Final sort to ensure consistent ordering (already sorted but explicit for clarity)
+        diffedCandidates.sort((a, b) => semver.compare(a, b))
 
         return diffedCandidates
     }
@@ -130,6 +144,17 @@ function parseTrivyResults(results: any): Map<string, Package> {
                 if (!fixedVersions.length) {
                     console.log(`No fixed versions found for ${result['PkgID']}@${currentVersion}`)
                     continue
+                }
+                
+                // ⚠️ VALIDATION: Ensure all Trivy-reported fixed versions are strictly greater than current version
+                // This catches cases where Trivy might return the current vulnerable version itself
+                const allFixesValid = fixedVersions.every((v) => {
+                    const parsed = semver.parse(v)
+                    return semver.gt(parsed, currentVersion as semver.SemVer)
+                })
+                if (!allFixesValid) {
+                    console.error(`⚠️ WARNING: Trivy returned non-fix versions for ${result['PkgID']}@${currentVersion}`)
+                    console.error(fixedVersions)
                 }
 
                 if (importantResults.has(result['PkgID'])) {
@@ -244,14 +269,18 @@ function attemptUpdate(pkg: Package) {
                 pkgJSON['resolutions'][innerContent.descriptor] = `~${pkg.closestCandidate.toString()}`
             }
         }
+
+        try {
+            writeJSON(pkgJSON)
+            console.log(`\n--- Running build:all for ${pkg.shortPackageName} ---`)
+            runCommand("yarn build:all", `build:all for ${pkg.shortPackageName}`)
+            console.log(`\n--- Build:all for ${pkg.shortPackageName} succeeded! ---`)
+        } catch (buildErr) {
+            console.error(`\n!!! Build:all FAILED for ${pkg.shortPackageName} !!!`)
+            process.exit(1)
+        }
     } catch (err) {
         console.error(`Failed to update ${pkg.shortPackageName}: ${err}`)
-    }
-
-    try {
-        writeJSON(pkgJSON)
-    } catch (err) {
-        console.error(`Failed to write package.json: ${err}`)
     }
 }
 
