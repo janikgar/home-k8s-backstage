@@ -164,8 +164,10 @@ function doPatches(parsedResults: Map<string, Package>, stage?: string) {
     console.log(`\n===== Beginning ${stage || "general"} updates =====`)
     prettyPrintResults(parsedResults)
     if (parsedResults.size > 0) {
-        for (let [_, contents] of parsedResults) {
+        let packageName = ""
+        for (let [pkgName, contents] of parsedResults) {
             attemptUpdate(contents);
+            packageName = pkgName;
         }
         console.log("\n--- Running yarn install")
         runCommand("yarn install", "yarn install")
@@ -174,15 +176,13 @@ function doPatches(parsedResults: Map<string, Package>, stage?: string) {
             console.log("\n--- Running build test")
             try {
                 runCommand("yarn build:backend", "backend build")
-            } catch ({name, message}) {
-                if (name !== "Error") {
-                  throw new Error(message)
+            } catch (e) {
+                const errorName = e instanceof Error ? e.name : "Unknown" 
+                const errorMsg = e instanceof Error ? e.message : "Unknown error"
+                if (errorName !== "Error") {
+                  throw new Error(errorMsg)
                 }
-                let packageList = [];
-                for (let [packageKey, _] of parsedResults) {
-                    packageList.push(packageKey);
-                }
-                console.log(`backend build failed at ${packageList.join(",")}; removing from config`);
+                console.log(`backend build failed at ${packageName}; removing from config`);
                 for (let [_, contents] of parsedResults) {
                     revertUpdate(contents);
                 }
