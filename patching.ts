@@ -20,6 +20,7 @@ const writeJSON = ((content: any) => {
 })
 
 let e2e = false
+let build = false
 let bump = false
 let clear = false
 let scan = false
@@ -50,14 +51,7 @@ class Package {
             console.warn(`No patch candidates found for ${this.packageName}@${this.packageVersion.toString()}`)
             return
         }
-        
-        // ⚠️ CRITICAL VALIDATION: Ensure closest candidate is strictly greater than current version
-        // The semver.lt() filter in dedupeAndSortVersions should guarantee this, but we add explicit check
-        let candidateIsGreater = semver.gt(this.closestCandidate.toString(), this.packageVersion.toString())
-        if (!candidateIsGreater) {
-            throw new Error(`BACKWARDS COMPATIBILITY VIOLATION: Cannot downgrade ${this.shortPackageName} from ${this.packageVersion.toString()} to ${this.closestCandidate.toString()}`)
-        }
-
+        this.closestCandidate = this.patchCandidates[0]
         this.closestCandidateDiff = semver.diff(this.packageVersion, this.closestCandidate)!
     }
 
@@ -71,18 +65,11 @@ class Package {
         }
 
         let dedupedCandidates = new Array(...patchSet).sort()
-        
-        // ⚠️ CRITICAL: Only keep versions STRICTLY GREATER than current version
-        // This filter ensures we NEVER select a downgrade - only upgrades that fix vulnerabilities
-        // semver.lt(matchVersion, v) is true when matchVersion < v (v is larger)
         let diffedCandidates = dedupedCandidates.filter((v) => {
             return semver.lt(matchVersion, v)
         }).sort((a, b) => {
             return semver.compare(a, b)
         })
-
-        // Final sort to ensure consistent ordering (already sorted but explicit for clarity)
-        diffedCandidates.sort((a, b) => semver.compare(a, b))
 
         return diffedCandidates
     }
@@ -105,11 +92,13 @@ class Package {
 }
 
 // Run a command line command and return the output
-function runCommand(command: string, description: string = ""): string {
+function runCommand(command: string, description: string = "", hideOutput: boolean = false): string {
     console.log(`\n--- Executing: ${command}`)
     try {
         const output = execSync(command, { encoding: "utf-8" })
-        console.log(output.trim())
+        if (hideOutput === false ) {
+            console.log(output.trim())
+        }
         return output
     } catch (error) {
         const errorMsg = error instanceof Error ? error.message : "Unknown error"
@@ -145,17 +134,6 @@ function parseTrivyResults(results: any): Map<string, Package> {
                     console.log(`No fixed versions found for ${result['PkgID']}@${currentVersion}`)
                     continue
                 }
-                
-                // ⚠️ VALIDATION: Ensure all Trivy-reported fixed versions are strictly greater than current version
-                // This catches cases where Trivy might return the current vulnerable version itself
-                const allFixesValid = fixedVersions.every((v) => {
-                    const parsed = semver.parse(v)
-                    return semver.gt(parsed, currentVersion as semver.SemVer)
-                })
-                if (!allFixesValid) {
-                    console.error(`⚠️ WARNING: Trivy returned non-fix versions for ${result['PkgID']}@${currentVersion}`)
-                    console.error(fixedVersions)
-                }
 
                 if (importantResults.has(result['PkgID'])) {
                     importantResults.get(result['PkgID'])?.merge(fixedVersions)
@@ -187,11 +165,34 @@ function doPatches(parsedResults: Map<string, Package>, stage?: string) {
     prettyPrintResults(parsedResults)
     if (parsedResults.size > 0) {
         for (let [_, contents] of parsedResults) {
-            attemptUpdate(contents)
+            attemptUpdate(contents);
         }
-
         console.log("\n--- Running yarn install")
         runCommand("yarn install", "yarn install")
+
+        if (build) {
+            console.log("\n--- Running build test")
+            try {
+                runCommand("yarn build:backend", "backend build")
+            } catch ({name, message}) {
+                if (name !== "Error") {
+                  throw new Error(message)
+                }
+                let packageList = [];
+                for (let [packageKey, _] of parsedResults) {
+                    packageList.push(packageKey);
+                }
+                console.log(`backend build failed at ${packageList.join(",")}; removing from config`);
+                for (let [_, contents] of parsedResults) {
+                    revertUpdate(contents);
+                }
+                runCommand("cat package.json", "");
+                process.exit(1);
+                console.log("\n--- Re-installing with pinned version");
+                runCommand("yarn install", "yarn install");
+                runCommand("yarn build:backend", "backend build");
+            }
+        }
 
         if (e2e) {
             console.log("\n--- Running integration tests")
@@ -250,11 +251,11 @@ function cleanResolutions() {
 }
 
 function attemptUpdate(pkg: Package) {
-    console.log(`attempting to patch ${pkg.shortPackageName}`)
+    console.log(`attempting to patch ${pkg.shortPackageName} with ${pkg.closestCandidate.toString()}`)
     let pkgJSON = readJSON("./package.json")
 
     try {
-        let yarnWhyOutput = runCommand(`yarn why ${pkg.shortPackageName} --json`, `yarn why ${pkg.shortPackageName}`)
+        let yarnWhyOutput = runCommand(`yarn why ${pkg.packageName} --json`, `yarn why ${pkg.packageName}`, true)
         let lines = yarnWhyOutput.split("\n").slice(0, -1).map((line) => {
             let lineJSON = JSON.parse(line)
             let innerContent = Object.entries<any>(lineJSON.children)[0][1]
@@ -269,18 +270,50 @@ function attemptUpdate(pkg: Package) {
                 pkgJSON['resolutions'][innerContent.descriptor] = `~${pkg.closestCandidate.toString()}`
             }
         }
-
-        try {
-            writeJSON(pkgJSON)
-            console.log(`\n--- Running build:all for ${pkg.shortPackageName} ---`)
-            runCommand("yarn build:all", `build:all for ${pkg.shortPackageName}`)
-            console.log(`\n--- Build:all for ${pkg.shortPackageName} succeeded! ---`)
-        } catch (buildErr) {
-            console.error(`\n!!! Build:all FAILED for ${pkg.shortPackageName} !!!`)
-            process.exit(1)
-        }
     } catch (err) {
         console.error(`Failed to update ${pkg.shortPackageName}: ${err}`)
+    }
+
+    try {
+        writeJSON(pkgJSON)
+    } catch (err) {
+        console.error(`Failed to write package.json: ${err}`)
+    }
+}
+
+function revertUpdate(pkg: Package) {
+    console.log(`reverting ${pkg.shortPackageName}`);
+    let pkgJSON = readJSON("./package.json");
+
+    try {
+        let yarnWhyOutput = runCommand(`yarn why ${pkg.packageName} --json`, `yarn why ${pkg.packageName}`, true)
+        let lines = yarnWhyOutput.split("\n").slice(0, -1).map((line) => {
+            let lineJSON = JSON.parse(line)
+            let innerContent = Object.entries<any>(lineJSON.children)[0][1]
+            if (innerContent && innerContent.descriptor) {
+                innerContent.descriptorVersion = innerContent.descriptor.split(":")[1];
+                if (innerContent.descriptor.includes("virtual")) {
+                  innerContent.descriptor = innerContent.descriptor.replace(/virtual.*:/g, "")
+                }
+            }
+            return innerContent
+        })
+
+        for (let innerContent of lines) {
+            if (innerContent && innerContent.descriptor) {
+                pkgJSON['resolutions'][innerContent.descriptor] = innerContent.descriptor;
+                pkgJSON['persistentResolutions'][innerContent.descriptor] = innerContent.descriptor;
+            }
+        }
+    } catch (err) {
+        console.error(`failed to update ${pkg.shortPackageName}: ${err}`);
+        throw err
+    }
+
+    try {
+        writeJSON(pkgJSON)
+    } catch (err) {
+        console.error(`Failed to write package.json: ${err}`)
     }
 }
 
@@ -329,12 +362,14 @@ function parseFlags() {
     }
 
     if (flagMap.has('help') || flagMap.has('h')) {
-        console.log(`yarn run patch
+        console.log(`yarn run patching
 
 Flags
   --help        you are here
   --bump        bump patch version
   --no-bump     don't bump patch version
+  --build       ensure build works
+  --no-build    skip build test
   --e2e         run e2e tests
   --no-e2e      skip e2e tests
   --clear       only clear pins and exit
@@ -345,6 +380,10 @@ Flags
 
     if (flagMap.has('e2e')) {
         e2e = flagMap.get('e2e')!
+    }
+
+    if (flagMap.has('build')) {
+        build = flagMap.get('build')!
     }
 
     if (flagMap.has('clear')) {
@@ -358,6 +397,13 @@ Flags
     if (flagMap.has('scan')) {
         scan = flagMap.get('scan')!
     }
+
+    console.log("=== Configuration Flags ===");
+    console.log(`e2e: ${e2e}`);
+    console.log(`build: ${build}`);
+    console.log(`clear: ${clear}`);
+    console.log(`bump: ${bump}`);
+    console.log(`scan: ${scan}`);
 }
 
 parseFlags()

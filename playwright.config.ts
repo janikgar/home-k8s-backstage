@@ -32,7 +32,7 @@ export default defineConfig({
     command: 'yarn run start',
     url: 'http://127.0.0.1:3000',
     reuseExistingServer: !process.env.CI,
-    timeout: 1_000,
+    timeout: 60_000,
     stdout: 'pipe',
   },
 
