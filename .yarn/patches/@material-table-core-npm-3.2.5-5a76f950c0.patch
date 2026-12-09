@@ -1,0 +1,13 @@
+diff --git a/dist/utils/data-manager.js b/dist/utils/data-manager.js
+index 8043d84c9ea9e83fca205bef32e26ab94898986e..bf1b5a3d10732360fa0c4d9a8bd7ffcf0a249283 100644
+--- a/dist/utils/data-manager.js
++++ b/dist/utils/data-manager.js
+@@ -331,7 +331,7 @@ var DataManager = /*#__PURE__*/function () {
+           id: row.id || index,
+           // `uuid` acts as our 'key' and is generated when new data
+           // is passed into material-table externally.
+-          uuid: row.uuid || _uuid["default"].v4()
++          uuid: row.uuid || _uuid.v4()
+         }, prevTableData), row.tableData);
+ 
+         if (tableData.checked) {
