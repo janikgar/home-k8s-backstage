@@ -26773,7 +26773,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-router@npm:^6":
+"react-router@npm:~6":
   version: 6.30.6
   resolution: "react-router@npm:6.30.6"
   dependencies:
