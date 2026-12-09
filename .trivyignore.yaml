@@ -1,14 +1,17 @@
 vulnerabilities:
-  - id: CVE-2026-41907
-    purls: 
-      - pkg:npm/uuid@3.4.0
-    statement: Can't update until all of Backstage moves from Material v3 to v4
-    expired_at: 2026-12-01
   - id: CVE-2026-53666
     purls:
       - pkg:npm/react-router@6.30.6
     statement: Cannot transitively upgrade a major version yet
   - id: CVE-2026-53669
+    purls:
+      - pkg:npm/react-router@6.30.6
+    statement: Cannot transitively upgrade a major version yet
+  - id: CVE-2026-139997
+    purls:
+      - pkg:npm/react-router@6.30.6
+    statement: Cannot transitively upgrade a major version yet
+  - id: CVE-2026-139998
     purls:
       - pkg:npm/react-router@6.30.6
     statement: Cannot transitively upgrade a major version yet
