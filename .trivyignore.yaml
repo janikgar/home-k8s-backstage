@@ -3,15 +3,19 @@ vulnerabilities:
     purls:
       - pkg:npm/react-router@6.30.6
     statement: Cannot transitively upgrade a major version yet
+    expired_at: 2027-01-31
   - id: CVE-2026-53669
     purls:
       - pkg:npm/react-router@6.30.6
     statement: Cannot transitively upgrade a major version yet
+    expired_at: 2027-01-31
   - id: CVE-2026-139997
     purls:
       - pkg:npm/react-router@6.30.6
     statement: Cannot transitively upgrade a major version yet
+    expired_at: 2027-01-31
   - id: CVE-2026-139998
     purls:
       - pkg:npm/react-router@6.30.6
     statement: Cannot transitively upgrade a major version yet
+    expired_at: 2027-01-31
