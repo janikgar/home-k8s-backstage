@@ -44,7 +44,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY --from=packages --chown=node:node /app .
 
-RUN yarn install
+RUN yarn install --inline-builds
 
 COPY --chown=node:node . .
 

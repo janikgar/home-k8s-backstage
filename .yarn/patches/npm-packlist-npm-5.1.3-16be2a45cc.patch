@@ -1,0 +1,13 @@
+diff --git a/lib/index.js b/lib/index.js
+index bd72329f027e61507b47513a9fd2e3b7fec76dae..064e7ba197c1df43ef654ae80e4a2e5425ffe368 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -30,7 +30,7 @@ const packageMustHaves = `@(${packageMustHaveFileNames}){,.*[^~$]}`
+ const packageMustHavesRE = new RegExp(`^(${packageMustHaveFileNames})(\\..*[^~$])?$`, 'i')
+ 
+ const fs = require('fs')
+-const glob = require('glob')
++const { glob } = require('glob')
+ const globify = pattern => pattern.split('\\').join('/')
+ 
+ const readOutOfTreeIgnoreFiles = (root, rel, result = '') => {
