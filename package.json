@@ -50,7 +50,7 @@
     "@types/node": "^25.6.0",
     "jest": "^30.5.0",
     "jsdom": "^27.1.0",
-    "node-gyp": "^10.0.0",
+    "node-gyp": "patch:node-gyp@npm%3A10.3.1#~/.yarn/patches/node-gyp-npm-10.3.1-08d55ad11a.patch",
     "prettier": "^2.3.2",
     "semver": "~7.7.4",
     "ts-node": "~10.9.2",
@@ -146,6 +146,7 @@
     "uuid@npm:^3.4.0": "~11.1.1",
     "uuid@npm:^8.3.2": "~11.1.1",
     "uuid@npm:^9.0.1": "~11.1.1",
-    "uuid@npm:^9.0.0": "~11.1.1"
+    "uuid@npm:^9.0.0": "~11.1.1",
+    "node-gyp@npm:latest": "patch:node-gyp@npm%3A10.3.1#~/.yarn/patches/node-gyp-npm-10.3.1-08d55ad11a.patch"
   }
 }
